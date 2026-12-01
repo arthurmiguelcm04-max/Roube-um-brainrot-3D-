@@ -1,0 +1,1911 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Roube um Brainrot 3D - Edição ADM</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Fredoka', 'Inter', sans-serif;
+            background-color: #111827;
+        }
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .roblox-shadow {
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35);
+        }
+        .roblox-btn {
+            transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+        }
+        .roblox-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+        }
+        .text-stroke {
+            text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+        }
+        .text-stroke-sm {
+            text-shadow: 1.5px 1.5px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+        }
+        /* Scrollbar personalizada para o Painel ADM */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(17, 24, 39, 0.6);
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(168, 85, 247, 0.7);
+            border-radius: 8px;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.04); }
+        }
+        .animate-pulse-glow {
+            animation: pulseGlow 1.5s infinite ease-in-out;
+        }
+        @keyframes slideInRight {
+            from { transform: translateX(120%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .toast-enter {
+            animation: slideInRight 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Canvas 3D Principal -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Camada de Etiquetas 3D Flutuantes (Brainrots e Bases) -->
+    <div id="floating-labels" class="pointer-events-none fixed inset-0 overflow-hidden z-10"></div>
+
+    <!-- HUD Superior -->
+    <div class="fixed top-0 left-0 right-0 p-3 sm:p-4 flex flex-wrap items-start justify-between gap-2 pointer-events-none z-20">
+        
+        <!-- Status Financeiro e Jogador -->
+        <div class="flex flex-col gap-2 pointer-events-auto">
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Dinheiro -->
+                <div class="bg-emerald-600/95 border-2 border-emerald-300 rounded-2xl px-3.5 py-2 roblox-shadow flex items-center gap-2">
+                    <span class="text-xl sm:text-2xl">💵</span>
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-emerald-100 font-bold leading-none">Dinheiro</div>
+                        <div id="hud-money" class="text-lg sm:text-2xl font-black text-white text-stroke-sm leading-tight">$250</div>
+                    </div>
+                </div>
+
+                <!-- Renda por Segundo -->
+                <div class="bg-amber-500/95 border-2 border-amber-200 rounded-2xl px-3.5 py-2 roblox-shadow flex items-center gap-2">
+                    <span class="text-xl sm:text-2xl">⚡</span>
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-amber-100 font-bold leading-none">Renda / seg</div>
+                        <div id="hud-income" class="text-base sm:text-xl font-black text-white text-stroke-sm leading-tight">$0/s</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Barra de Status / Poderes Ativos -->
+            <div id="active-buffs" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <!-- Banner Central de Evento ADM Ativo -->
+        <div id="event-banner" class="hidden mx-auto pointer-events-auto bg-gradient-to-r from-purple-700 via-pink-600 to-amber-500 border-2 border-white rounded-2xl px-5 py-2 roblox-shadow text-center animate-pulse-glow">
+            <div class="text-[10px] uppercase tracking-widest text-yellow-200 font-extrabold">🌟 EVENTO ADM ATIVO 🌟</div>
+            <div id="event-title" class="text-base sm:text-xl font-black text-white text-stroke-sm">CHUVA DE DINHEIRO (3x RENDA)</div>
+            <div id="event-timer" class="text-xs font-bold text-white bg-black/40 rounded-full px-3 py-0.5 inline-block mt-0.5">Tempo: 30s</div>
+        </div>
+
+        <!-- Botões de Ação Topo Direito (Painel ADM + Som + Ajuda) -->
+        <div class="flex items-center gap-2 pointer-events-auto ml-auto">
+            <button id="btn-toggle-adm" class="roblox-btn bg-gradient-to-b from-amber-400 to-orange-600 hover:from-amber-300 hover:to-orange-500 border-2 border-yellow-200 text-white font-black px-3.5 sm:px-5 py-2.5 rounded-2xl roblox-shadow flex items-center gap-2 text-sm sm:text-base cursor-pointer">
+                <span class="text-lg sm:text-xl">👑</span>
+                <span class="text-stroke-sm">PAINEL ADM</span>
+            </button>
+
+            <button id="btn-mute" title="Ativar/Desativar Som" class="roblox-btn bg-slate-800/90 hover:bg-slate-700 border-2 border-slate-500 text-white p-2.5 rounded-2xl roblox-shadow text-lg cursor-pointer">
+                🔊
+            </button>
+
+            <button id="btn-help" title="Como Jogar" class="roblox-btn bg-blue-600/90 hover:bg-blue-500 border-2 border-blue-300 text-white font-bold px-3 py-2.5 rounded-2xl roblox-shadow text-sm sm:text-base cursor-pointer">
+                ❓
+            </button>
+        </div>
+    </div>
+
+    <!-- Notificações / Log de Eventos (Direita) -->
+    <div id="toast-container" class="fixed top-24 right-4 z-20 flex flex-col gap-2 pointer-events-none max-w-xs sm:max-w-sm"></div>
+
+    <!-- Prompt Contextual de Interação (Centro Inferior) -->
+    <div id="interaction-prompt" class="hidden fixed bottom-28 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
+        <button id="btn-interact" class="roblox-btn bg-gradient-to-r from-cyan-500 to-blue-600 border-2 border-white text-white font-extrabold px-6 py-3 rounded-2xl roblox-shadow text-sm sm:text-base flex items-center gap-2 cursor-pointer">
+            <span class="bg-white text-blue-700 font-black px-2 py-0.5 rounded-lg text-xs">E</span>
+            <span id="interaction-text">Comprar Brainrot</span>
+        </button>
+    </div>
+
+    <!-- Controles Inferiores (Trancar Base, Bastão/Bater, Controles Mobile) -->
+    <div class="fixed bottom-4 left-4 right-4 flex items-end justify-between pointer-events-none z-20">
+        
+        <!-- Controles Touch para Celular (Esquerda) -->
+        <div id="mobile-dpad" class="grid grid-cols-3 gap-1.5 w-36 h-36 sm:hidden pointer-events-auto opacity-85">
+            <div></div>
+            <button data-key="KeyW" class="touch-btn bg-slate-800/90 border-2 border-slate-400 rounded-xl text-white font-bold text-xl flex items-center justify-center active:bg-blue-600">▲</button>
+            <div></div>
+            <button data-key="KeyA" class="touch-btn bg-slate-800/90 border-2 border-slate-400 rounded-xl text-white font-bold text-xl flex items-center justify-center active:bg-blue-600">◀</button>
+            <button data-key="KeyS" class="touch-btn bg-slate-800/90 border-2 border-slate-400 rounded-xl text-white font-bold text-xl flex items-center justify-center active:bg-blue-600">▼</button>
+            <button data-key="KeyD" class="touch-btn bg-slate-800/90 border-2 border-slate-400 rounded-xl text-white font-bold text-xl flex items-center justify-center active:bg-blue-600">▶</button>
+        </div>
+
+        <!-- Dicas de Teclado (Desktop) -->
+        <div class="hidden sm:flex flex-col gap-1 bg-slate-900/80 border border-slate-700 rounded-2xl px-4 py-2.5 text-xs text-slate-200 pointer-events-auto backdrop-blur-sm">
+            <div class="font-bold text-amber-400 uppercase tracking-wider mb-0.5">Controles</div>
+            <div><span class="text-white font-bold">WASD / Setas:</span> Mover &nbsp;|&nbsp; <span class="text-white font-bold">Espaço:</span> Pular</div>
+            <div><span class="text-white font-bold">E / Clique:</span> Comprar, Roubar ou Depositar</div>
+            <div><span class="text-white font-bold">F / Botão Bastão:</span> Bater nos Bots &nbsp;|&nbsp; <span class="text-white font-bold">Arrastar Mouse:</span> Girar Câmera</div>
+        </div>
+
+        <!-- Botões de Ação Rápida (Direita) -->
+        <div class="flex flex-col sm:flex-row items-end sm:items-center gap-2.5 pointer-events-auto">
+            <!-- Botão de Pulo Mobile -->
+            <button id="btn-mobile-jump" class="sm:hidden roblox-btn bg-indigo-600 border-2 border-indigo-300 text-white font-black px-4 py-3 rounded-2xl roblox-shadow text-sm">
+                PULAR ⬆️
+            </button>
+
+            <!-- Botão Bastão / Empurrão -->
+            <button id="btn-bonk" class="roblox-btn bg-gradient-to-b from-rose-500 to-red-700 hover:from-rose-400 hover:to-red-600 border-2 border-rose-200 text-white font-extrabold px-4 py-3 rounded-2xl roblox-shadow flex items-center gap-2 text-sm sm:text-base cursor-pointer">
+                <span>🏏</span>
+                <span class="text-stroke-sm">Bater [F]</span>
+            </button>
+
+            <!-- Botão Trancar Base (Escudo Laser) -->
+            <button id="btn-lock-base" class="roblox-btn bg-gradient-to-b from-sky-500 to-blue-700 hover:from-sky-400 hover:to-blue-600 border-2 border-sky-200 text-white font-extrabold px-4 py-3 rounded-2xl roblox-shadow flex items-center gap-2 text-sm sm:text-base cursor-pointer">
+                <span id="lock-icon">🔓</span>
+                <div class="text-left leading-tight">
+                    <div id="lock-title" class="text-stroke-sm">Trancar Base</div>
+                    <div id="lock-sub" class="text-[11px] text-sky-100 font-bold">Grátis (30s)</div>
+                </div>
+            </button>
+        </div>
+    </div>
+
+    <!-- PAINEL ADM MODAL -->
+    <div id="adm-panel" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-black/65 backdrop-blur-sm">
+        <div class="bg-slate-900 border-4 border-amber-400 rounded-3xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+            
+            <!-- Cabeçalho ADM -->
+            <div class="bg-gradient-to-r from-amber-500 via-orange-500 to-purple-600 px-5 py-3.5 flex items-center justify-between border-b-2 border-amber-300">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-2xl sm:text-3xl">👑</span>
+                    <div>
+                        <h2 class="text-lg sm:text-2xl font-black text-white text-stroke-sm leading-none">PAINEL DE ADMINISTRADOR</h2>
+                        <p class="text-xs text-yellow-100 font-semibold">Controle total da arena, economia e eventos globais</p>
+                    </div>
+                </div>
+                <button id="btn-close-adm" class="roblox-btn bg-red-600 hover:bg-red-500 border-2 border-white text-white font-black w-9 h-9 rounded-xl flex items-center justify-center text-lg cursor-pointer">
+                    ✕
+                </button>
+            </div>
+
+            <!-- Abas de Navegação ADM -->
+            <div class="grid grid-cols-3 bg-slate-950 p-1.5 gap-1.5 border-b border-slate-800">
+                <button data-tab="tab-player" class="adm-tab-btn bg-amber-500 text-slate-950 font-black py-2 px-2 rounded-xl text-xs sm:text-sm transition cursor-pointer">
+                    ⚡ Jogador & Economia
+                </button>
+                <button data-tab="tab-spawn" class="adm-tab-btn bg-slate-800 text-slate-300 hover:bg-slate-700 font-bold py-2 px-2 rounded-xl text-xs sm:text-sm transition cursor-pointer">
+                    🧬 Spawnar Brainrots
+                </button>
+                <button data-tab="tab-events" class="adm-tab-btn bg-slate-800 text-slate-300 hover:bg-slate-700 font-bold py-2 px-2 rounded-xl text-xs sm:text-sm transition cursor-pointer">
+                    🌋 Eventos ADM
+                </button>
+            </div>
+
+            <!-- Conteúdo das Abas -->
+            <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4 text-white">
+                
+                <!-- ABA 1: JOGADOR & ECONOMIA -->
+                <div id="tab-player" class="adm-tab-content space-y-4">
+                    <div>
+                        <h3 class="text-xs uppercase tracking-wider text-amber-400 font-extrabold mb-2">💰 Injetar Dinheiro</h3>
+                        <div class="grid grid-cols-3 gap-2.5">
+                            <button onclick="admAddMoney(10000)" class="roblox-btn bg-emerald-600 hover:bg-emerald-500 border-2 border-emerald-300 py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm cursor-pointer">
+                                + $10.000
+                            </button>
+                            <button onclick="admAddMoney(1000000)" class="roblox-btn bg-emerald-600 hover:bg-emerald-500 border-2 border-emerald-300 py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm cursor-pointer">
+                                + $1.000.000
+                            </button>
+                            <button id="btn-inf-money" onclick="admToggleInfiniteMoney()" class="roblox-btn bg-slate-800 hover:bg-slate-700 border-2 border-amber-400 py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm cursor-pointer">
+                                ∞ Dinheiro Infinito: OFF
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-xs uppercase tracking-wider text-amber-400 font-extrabold mb-2">🦸 Poderes de Administrador</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <button id="btn-super-speed" onclick="admTogglePower('speed')" class="roblox-btn bg-slate-800 hover:bg-slate-700 border-2 border-cyan-400 py-3 px-3 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer">
+                                <span>⚡</span> Super Velocidade: OFF
+                            </button>
+                            <button id="btn-super-jump" onclick="admTogglePower('jump')" class="roblox-btn bg-slate-800 hover:bg-slate-700 border-2 border-indigo-400 py-3 px-3 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer">
+                                <span>🦘</span> Super Pulo: OFF
+                            </button>
+                            <button id="btn-god-mode" onclick="admTogglePower('god')" class="roblox-btn bg-slate-800 hover:bg-slate-700 border-2 border-yellow-400 py-3 px-3 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer">
+                                <span>🛡️</span> Modo Deus / Invisível: OFF
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-xs uppercase tracking-wider text-amber-400 font-extrabold mb-2">📈 Multiplicador Global de Renda</h3>
+                        <div class="grid grid-cols-4 gap-2">
+                            <button onclick="admSetMultiplier(1)" class="mult-btn roblox-btn bg-amber-500 text-slate-950 border-2 border-white py-2 rounded-xl font-black text-sm cursor-pointer" data-mult="1">1x (Normal)</button>
+                            <button onclick="admSetMultiplier(2)" class="mult-btn roblox-btn bg-slate-800 border-2 border-slate-600 py-2 rounded-xl font-black text-sm cursor-pointer" data-mult="2">2x Renda</button>
+                            <button onclick="admSetMultiplier(10)" class="mult-btn roblox-btn bg-slate-800 border-2 border-slate-600 py-2 rounded-xl font-black text-sm cursor-pointer" data-mult="10">10x Renda</button>
+                            <button onclick="admSetMultiplier(100)" class="mult-btn roblox-btn bg-slate-800 border-2 border-slate-600 py-2 rounded-xl font-black text-sm cursor-pointer" data-mult="100">100x Renda</button>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 border-t border-slate-800 flex flex-wrap gap-2">
+                        <button onclick="admResetCooldowns()" class="roblox-btn bg-sky-600 hover:bg-sky-500 border-2 border-sky-300 px-4 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer">
+                            🔓 Liberar Tranca da Base Agora
+                        </button>
+                        <button onclick="admStunAllBots()" class="roblox-btn bg-rose-600 hover:bg-rose-500 border-2 border-rose-300 px-4 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer">
+                            💥 Nocautear Todos os Bots
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ABA 2: SPAWNAR BRAINROTS -->
+                <div id="tab-spawn" class="adm-tab-content hidden space-y-3">
+                    <div class="flex items-center justify-between bg-slate-800/80 p-2.5 rounded-xl border border-slate-700">
+                        <span class="text-xs sm:text-sm font-bold text-slate-200">Destino do Spawn:</span>
+                        <div class="flex gap-2">
+                            <button id="spawn-dest-conveyor" onclick="setSpawnDest('conveyor')" class="bg-amber-500 text-slate-950 font-black px-3 py-1 rounded-lg text-xs cursor-pointer">Na Esteira</button>
+                            <button id="spawn-dest-base" onclick="setSpawnDest('base')" class="bg-slate-700 text-white font-bold px-3 py-1 rounded-lg text-xs cursor-pointer">Direto na Minha Base</button>
+                        </div>
+                    </div>
+
+                    <div id="adm-brainrot-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <!-- Preenchido via JS -->
+                    </div>
+                </div>
+
+                <!-- ABA 3: EVENTOS ADM -->
+                <div id="tab-events" class="adm-tab-content hidden space-y-3">
+                    <p class="text-xs text-slate-300">Dispare eventos globais que transformam o clima da arena, os visuais 3D e os bônus de todos os jogadores!</p>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <button onclick="triggerAdminEvent('money_rain')" class="roblox-btn bg-gradient-to-br from-emerald-600 to-green-800 border-2 border-emerald-300 p-3.5 rounded-2xl text-left cursor-pointer">
+                            <div class="text-base font-black text-white flex items-center gap-2">💸 Chuva de Dinheiro</div>
+                            <div class="text-xs text-emerald-100 mt-1">Notas verdes caem do céu (colete para ganhar $) + Bônus de 3x Renda por 30s!</div>
+                        </button>
+
+                        <button onclick="triggerAdminEvent('mythic_frenzy')" class="roblox-btn bg-gradient-to-br from-purple-600 to-indigo-900 border-2 border-purple-300 p-3.5 rounded-2xl text-left cursor-pointer">
+                            <div class="text-base font-black text-white flex items-center gap-2">🔮 Invasão Mítica</div>
+                            <div class="text-xs text-purple-100 mt-1">A esteira acelera ao máximo e gera apenas Brainrots Lendários e Míticos!</div>
+                        </button>
+
+                        <button onclick="triggerAdminEvent('blood_moon')" class="roblox-btn bg-gradient-to-br from-red-700 to-rose-950 border-2 border-red-400 p-3.5 rounded-2xl text-left cursor-pointer">
+                            <div class="text-base font-black text-white flex items-center gap-2">🌑 Lua de Sangue</div>
+                            <div class="text-xs text-red-100 mt-1">Céu vermelho sombrio, bots congelados e roubo de bases vale 2x mais dinheiro!</div>
+                        </button>
+
+                        <button onclick="triggerAdminEvent('disco_party')" class="roblox-btn bg-gradient-to-br from-pink-600 via-fuchsia-600 to-amber-500 border-2 border-pink-200 p-3.5 rounded-2xl text-left cursor-pointer">
+                            <div class="text-base font-black text-white flex items-center gap-2">🪩 Mega Festa Disco</div>
+                            <div class="text-xs text-pink-100 mt-1">Luzes neon piscam, todos pulam no ritmo e os pedestais geram 5x Renda!</div>
+                        </button>
+                    </div>
+
+                    <button onclick="stopAdminEvent()" class="w-full roblox-btn bg-slate-800 hover:bg-slate-700 border-2 border-slate-500 py-2.5 rounded-xl font-extrabold text-sm text-rose-300 cursor-pointer">
+                        🛑 Parar Evento Ativo e Restaurar Clima
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE INSTRUÇÕES / COMO JOGAR -->
+    <div id="help-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div class="bg-slate-900 border-4 border-blue-400 rounded-3xl max-w-lg w-full p-6 text-white space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h2 class="text-2xl font-black text-blue-300">🎮 Como Jogar: Roube um Brainrot</h2>
+                <button id="btn-close-help" class="bg-red-600 text-white font-black w-8 h-8 rounded-xl cursor-pointer">✕</button>
+            </div>
+            <ul class="space-y-2.5 text-sm text-slate-200">
+                <li class="flex items-start gap-2"><span class="text-lg">🏭</span> <span><strong>Compre na Esteira:</strong> Aproxime-se dos personagens Brainrot na esteira central e aperte <b>E</b> (ou clique) para comprar e enviar para sua <b>Base Azul</b>.</span></li>
+                <li class="flex items-start gap-2"><span class="text-lg">🥷</span> <span><strong>Roube dos Rivais:</strong> Invada as bases Vermelha, Verde ou Amarela, pegue um Brainrot do pedestal deles e corra de volta para a sua base!</span></li>
+                <li class="flex items-start gap-2"><span class="text-lg">🏏</span> <span><strong>Defenda sua Base:</strong> Use o bastão (<b>F</b> ou botão vermelho) para nocautear bots ladrões ou ative o <b>Escudo Laser</b> para trancar sua base.</span></li>
+                <li class="flex items-start gap-2"><span class="text-lg">👑</span> <span><strong>Use o Painel ADM:</strong> Clique em <b>PAINEL ADM</b> no topo para ativar Super Velocidade, Dinheiro Infinito, spawnar Deus Brainrot ou iniciar eventos épicos!</span></li>
+            </ul>
+            <button id="btn-start-play" class="w-full roblox-btn bg-gradient-to-r from-emerald-500 to-green-600 border-2 border-emerald-200 py-3 rounded-2xl font-black text-lg text-white cursor-pointer">
+                VAMOS JOGAR! 🚀
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. SISTEMA DE ÁUDIO SINTETIZADO (WEB AUDIO)
+        // ==========================================
+        class SoundManager {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+            playTone(freq, type = 'sine', duration = 0.15, vol = 0.15, slideTo = null) {
+                if (this.muted) return;
+                this.init();
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    if (slideTo) {
+                        osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+                    }
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) {}
+            }
+            playCoin() {
+                this.playTone(987.77, 'sine', 0.08, 0.12);
+                setTimeout(() => this.playTone(1318.51, 'sine', 0.18, 0.14), 70);
+            }
+            playBuyOrSteal() {
+                this.playTone(440, 'triangle', 0.1, 0.18);
+                setTimeout(() => this.playTone(554.37, 'triangle', 0.1, 0.18), 80);
+                setTimeout(() => this.playTone(659.25, 'triangle', 0.2, 0.2), 160);
+            }
+            playJump() {
+                this.playTone(220, 'sine', 0.18, 0.14, 520);
+            }
+            playBonk() {
+                this.playTone(160, 'sawtooth', 0.14, 0.22, 55);
+            }
+            playAlarm() {
+                this.playTone(520, 'sawtooth', 0.25, 0.18, 780);
+                setTimeout(() => this.playTone(780, 'sawtooth', 0.35, 0.18, 420), 250);
+            }
+        }
+        const sfx = new SoundManager();
+
+        // ==========================================
+        // 2. CATÁLOGO DE BRAINROTS E RARIDADES
+        // ==========================================
+        const RARITIES = {
+            COMUM: { label: 'Comum', color: '#9ca3af', hex: 0x9ca3af, badge: 'bg-gray-500' },
+            RARO: { label: 'Raro', color: '#38bdf8', hex: 0x38bdf8, badge: 'bg-sky-500' },
+            EPICO: { label: 'Épico', color: '#c084fc', hex: 0xc084fc, badge: 'bg-purple-500' },
+            LENDARIO: { label: 'Lendário', color: '#fbbf24', hex: 0xfbbf24, badge: 'bg-amber-500' },
+            MITICO: { label: 'Mítico', color: '#f43f5e', hex: 0xf43f5e, badge: 'bg-rose-600' },
+            DEUS_ADM: { label: 'DEUS BRAINROT', color: '#fde047', hex: 0xfde047, badge: 'bg-gradient-to-r from-amber-400 via-pink-500 to-cyan-400' }
+        };
+
+        const BRAINROT_TYPES = [
+            { id: 'skibidi', name: 'Skibidi Toilet', rarity: 'COMUM', cost: 50, income: 8, style: 'toilet', primary: 0xffffff, secondary: 0x60a5fa, weight: 32 },
+            { id: 'smurf_cat', name: 'Smurf Cat (Shailushai)', rarity: 'COMUM', cost: 120, income: 18, style: 'cat', primary: 0x2563eb, secondary: 0xffffff, weight: 28 },
+            { id: 'sigma_cat', name: 'Sigma Cat Mewing', rarity: 'RARO', cost: 350, income: 45, style: 'sigma', primary: 0x4b5563, secondary: 0xfbbf24, weight: 20 },
+            { id: 'capuccino', name: 'Capuccino Assassino', rarity: 'RARO', cost: 750, income: 95, style: 'cup', primary: 0x92400e, secondary: 0x111827, weight: 16 },
+            { id: 'tung_tung', name: 'Tung Tung Tung Sahur', rarity: 'EPICO', cost: 1800, income: 220, style: 'tung', primary: 0xd97706, secondary: 0x78350f, weight: 12 },
+            { id: 'tralalero', name: 'Tralalero Tralala', rarity: 'LENDARIO', cost: 4500, income: 550, style: 'shark', primary: 0x0284c7, secondary: 0xef4444, weight: 7 },
+            { id: 'bombardiro', name: 'Bombardiro Crocodilo', rarity: 'MITICO', cost: 12000, income: 1450, style: 'croc', primary: 0x15803d, secondary: 0xfacc15, weight: 4 },
+            { id: 'tung_gold', name: 'Tung Tung Dourado', rarity: 'DEUS_ADM', cost: 50000, income: 6000, style: 'tung_gold', primary: 0xfde047, secondary: 0xf59e0b, weight: 0 },
+            { id: 'tralalero_cosmic', name: 'Tralalero Cósmico', rarity: 'DEUS_ADM', cost: 120000, income: 15000, style: 'shark_cosmic', primary: 0xa855f7, secondary: 0x22d3ee, weight: 0 },
+            { id: 'supremo_adm', name: 'Brainrot Supremo ADM', rarity: 'DEUS_ADM', cost: 500000, income: 75000, style: 'supreme', primary: 0xff007f, secondary: 0x00ffff, weight: 0 }
+        ];
+
+        // ==========================================
+        // 3. ESTADO GLOBAL DO JOGO
+        // ==========================================
+        const state = {
+            money: 250,
+            infiniteMoney: false,
+            incomeMultiplier: 1,
+            superSpeed: false,
+            superJump: false,
+            godMode: false,
+            spawnDest: 'conveyor',
+            activeEvent: null, // { id, name, timer, mult }
+            playerLockTimer: 0,
+            playerLockCooldown: 0,
+            carryingBrainrot: null,
+            nearestAction: null,
+            lastIncomeTick: performance.now(),
+            lastSpawnTick: performance.now(),
+            bonkCooldown: 0
+        };
+
+        // ==========================================
+        // 4. CONFIGURAÇÃO DA CENA THREE.JS
+        // ==========================================
+        const canvas = document.getElementById('game-canvas');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        const scene = new THREE.Scene();
+        const DEFAULT_SKY_COLOR = new THREE.Color(0x60a5fa);
+        scene.background = DEFAULT_SKY_COLOR.clone();
+        scene.fog = new THREE.FogExp2(0x60a5fa, 0.0085);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 300);
+
+        // Iluminação
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.85);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.95);
+        dirLight.position.set(35, 55, 30);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 10;
+        dirLight.shadow.camera.far = 140;
+        const d = 52;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        // Luzes Disco (para Evento ADM)
+        const discoLights = [];
+        const discoColors = [0xff007f, 0x00ffff, 0xffff00, 0x7c3aed];
+        for (let i = 0; i < 4; i++) {
+            const pl = new THREE.PointLight(discoColors[i], 0, 55);
+            pl.position.set((i % 2 === 0 ? -18 : 18), 16, (i < 2 ? -18 : 18));
+            scene.add(pl);
+            discoLights.push(pl);
+        }
+
+        // ==========================================
+        // 5. CONSTRUÇÃO DA ARENA, ESTEIRA E BASES
+        // ==========================================
+        // Chão Principal (Estilo Roblox Studs / Grama vibrante)
+        const arenaGroup = new THREE.Group();
+        scene.add(arenaGroup);
+
+        const groundGeo = new THREE.BoxGeometry(105, 2, 105);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.75 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.position.y = -1;
+        ground.receiveShadow = true;
+        arenaGroup.add(ground);
+
+        // Grade decorativa sutil no chão
+        const gridHelper = new THREE.GridHelper(100, 50, 0x16a34a, 0x16a34a);
+        gridHelper.position.y = 0.02;
+        gridHelper.material.opacity = 0.35;
+        gridHelper.material.transparent = true;
+        arenaGroup.add(gridHelper);
+
+        // Muros externos da arena
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+        const wallPositions = [
+            { x: 0, z: -51, w: 104, d: 2 },
+            { x: 0, z: 51, w: 104, d: 2 },
+            { x: -51, z: 0, w: 2, d: 104 },
+            { x: 51, z: 0, w: 2, d: 104 }
+        ];
+        wallPositions.forEach(wp => {
+            const wMesh = new THREE.Mesh(new THREE.BoxGeometry(wp.w, 6, wp.d), wallMat);
+            wMesh.position.set(wp.x, 3, wp.z);
+            wMesh.castShadow = true;
+            wMesh.receiveShadow = true;
+            arenaGroup.add(wMesh);
+        });
+
+        // Esteira Central (Eixo Z de -38 até +38, X = 0)
+        const CONVEYOR_LENGTH = 76;
+        const CONVEYOR_WIDTH = 6.5;
+        const conveyorBase = new THREE.Mesh(
+            new THREE.BoxGeometry(CONVEYOR_WIDTH + 1.2, 0.7, CONVEYOR_LENGTH + 2),
+            new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 })
+        );
+        conveyorBase.position.set(0, 0.35, 0);
+        conveyorBase.receiveShadow = true;
+        arenaGroup.add(conveyorBase);
+
+        const conveyorBelt = new THREE.Mesh(
+            new THREE.BoxGeometry(CONVEYOR_WIDTH, 0.76, CONVEYOR_LENGTH),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 })
+        );
+        conveyorBelt.position.set(0, 0.38, 0);
+        conveyorBelt.receiveShadow = true;
+        arenaGroup.add(conveyorBelt);
+
+        // Listras animadas na esteira
+        const beltStripes = [];
+        const stripeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+        for (let z = -36; z <= 36; z += 4) {
+            const stripe = new THREE.Mesh(new THREE.BoxGeometry(CONVEYOR_WIDTH - 0.6, 0.05, 0.45), stripeMat);
+            stripe.position.set(0, 0.78, z);
+            arenaGroup.add(stripe);
+            beltStripes.push(stripe);
+        }
+
+        // Portais de entrada/saída da esteira
+        const archMat = new THREE.MeshStandardMaterial({ color: 0x6366f1, emissive: 0x312e81 });
+        [-38.5, 38.5].forEach(zPos => {
+            const arch = new THREE.Mesh(new THREE.BoxGeometry(CONVEYOR_WIDTH + 2, 5.5, 1.5), archMat);
+            arch.position.set(0, 2.75, zPos);
+            arch.castShadow = true;
+            arenaGroup.add(arch);
+
+            const portalCore = new THREE.Mesh(
+                new THREE.BoxGeometry(CONVEYOR_WIDTH, 4.5, 1.6),
+                new THREE.MeshBasicMaterial({ color: 0x000000 })
+            );
+            portalCore.position.set(0, 2.25, zPos);
+            arenaGroup.add(portalCore);
+        });
+
+        // ==========================================
+        // 6. BASES (JOGADOR + 3 BOTS RIVAIS)
+        // ==========================================
+        const BASES_CONFIG = [
+            { id: 'player', name: 'SUA BASE (AZUL)', isPlayer: true, color: 0x2563eb, lightColor: 0x60a5fa, x: -24, z: 22, doorDir: 1 },
+            { id: 'bot_red', name: 'BASE VERMELHA (NoobMaster)', isPlayer: false, color: 0xdc2626, lightColor: 0xf87171, x: -24, z: -22, doorDir: 1 },
+            { id: 'bot_yellow', name: 'BASE AMARELA (SigmaBot)', isPlayer: false, color: 0xd97706, lightColor: 0xfbbf24, x: 24, z: 22, doorDir: -1 },
+            { id: 'bot_purple', name: 'BASE ROXA (GigaChad)', isPlayer: false, color: 0x7c3aed, lightColor: 0xc084fc, x: 24, z: -22, doorDir: -1 }
+        ];
+
+        const bases = [];
+
+        BASES_CONFIG.forEach(cfg => {
+            const baseGroup = new THREE.Group();
+            baseGroup.position.set(cfg.x, 0, cfg.z);
+            scene.add(baseGroup);
+
+            const W = 20;
+            const D = 22;
+
+            // Piso da base
+            const floor = new THREE.Mesh(
+                new THREE.BoxGeometry(W, 0.3, D),
+                new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.5 })
+            );
+            floor.position.y = 0.15;
+            floor.receiveShadow = true;
+            baseGroup.add(floor);
+
+            // Tapete interno
+            const innerFloor = new THREE.Mesh(
+                new THREE.BoxGeometry(W - 2, 0.34, D - 2),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 })
+            );
+            innerFloor.position.y = 0.17;
+            innerFloor.receiveShadow = true;
+            baseGroup.add(innerFloor);
+
+            // Paredes da base (com abertura voltada para a esteira central)
+            const bWallMat = new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.4 });
+            const wallH = 4.2;
+
+            // Parede traseira (oposta à esteira)
+            const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.8, wallH, D), bWallMat);
+            backWall.position.set(-cfg.doorDir * (W / 2 - 0.4), wallH / 2, 0);
+            backWall.castShadow = true;
+            baseGroup.add(backWall);
+
+            // Paredes laterais (Norte/Sul)
+            [-D / 2 + 0.4, D / 2 - 0.4].forEach(zOffset => {
+                const sideWall = new THREE.Mesh(new THREE.BoxGeometry(W, wallH, 0.8), bWallMat);
+                sideWall.position.set(0, wallH / 2, zOffset);
+                sideWall.castShadow = true;
+                baseGroup.add(sideWall);
+            });
+
+            // Pilares da entrada (voltada para a esteira)
+            const doorX = cfg.doorDir * (W / 2 - 0.4);
+            [-7.5, 7.5].forEach(zPillar => {
+                const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.9, wallH, 6.2), bWallMat);
+                pillar.position.set(doorX, wallH / 2, zPillar);
+                pillar.castShadow = true;
+                baseGroup.add(pillar);
+            });
+
+            // Arco superior da entrada
+            const topBeam = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, D), bWallMat);
+            topBeam.position.set(doorX, wallH + 0.4, 0);
+            topBeam.castShadow = true;
+            baseGroup.add(topBeam);
+
+            // Escudo Laser na Entrada (para trancar a base)
+            const laserShield = new THREE.Mesh(
+                new THREE.BoxGeometry(0.4, wallH - 0.2, 8.8),
+                new THREE.MeshBasicMaterial({ color: 0x00ffff, transparent: true, opacity: 0.45 })
+            );
+            laserShield.position.set(doorX, wallH / 2, 0);
+            laserShield.visible = false;
+            baseGroup.add(laserShield);
+
+            // 6 Pedestais (Slots) dentro de cada base
+            const slots = [];
+            const slotCoords = [
+                { x: -cfg.doorDir * 5, z: -6 },
+                { x: -cfg.doorDir * 5, z: 0 },
+                { x: -cfg.doorDir * 5, z: 6 },
+                { x: 0, z: -6 },
+                { x: 0, z: 0 },
+                { x: 0, z: 6 }
+            ];
+
+            slotCoords.forEach((sc, idx) => {
+                const ped = new THREE.Mesh(
+                    new THREE.CylinderGeometry(1.4, 1.6, 0.7, 16),
+                    new THREE.MeshStandardMaterial({ color: cfg.lightColor, roughness: 0.3, metalness: 0.2 })
+                );
+                ped.position.set(sc.x, 0.5, sc.z);
+                ped.receiveShadow = true;
+                ped.castShadow = true;
+                baseGroup.add(ped);
+
+                slots.push({
+                    index: idx,
+                    worldPos: new THREE.Vector3(cfg.x + sc.x, 0.85, cfg.z + sc.z),
+                    brainrot: null
+                });
+            });
+
+            bases.push({
+                ...cfg,
+                group: baseGroup,
+                laserShield,
+                locked: false,
+                slots,
+                bounds: {
+                    minX: cfg.x - W / 2,
+                    maxX: cfg.x + W / 2,
+                    minZ: cfg.z - D / 2,
+                    maxZ: cfg.z + D / 2
+                }
+            });
+        });
+
+        const playerBase = bases[0];
+
+        // ==========================================
+        // 7. GERADOR DE MODELOS 3D (ROBLOX & BRAINROTS)
+        // ==========================================
+        function createRobloxCharacter(shirtColor, pantsColor, skinColor = 0xfcd34d) {
+            const charGroup = new THREE.Group();
+
+            // Pernas
+            const legGeo = new THREE.BoxGeometry(0.55, 1.1, 0.55);
+            const legMat = new THREE.MeshStandardMaterial({ color: pantsColor });
+            const leftLeg = new THREE.Mesh(legGeo, legMat);
+            leftLeg.position.set(-0.32, 0.55, 0);
+            leftLeg.castShadow = true;
+            charGroup.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(legGeo, legMat);
+            rightLeg.position.set(0.32, 0.55, 0);
+            rightLeg.castShadow = true;
+            charGroup.add(rightLeg);
+
+            // Tronco
+            const torso = new THREE.Mesh(
+                new THREE.BoxGeometry(1.25, 1.3, 0.65),
+                new THREE.MeshStandardMaterial({ color: shirtColor })
+            );
+            torso.position.set(0, 1.75, 0);
+            torso.castShadow = true;
+            charGroup.add(torso);
+
+            // Cabeça
+            const head = new THREE.Mesh(
+                new THREE.BoxGeometry(0.95, 0.95, 0.95),
+                new THREE.MeshStandardMaterial({ color: skinColor })
+            );
+            head.position.set(0, 2.95, 0);
+            head.castShadow = true;
+            charGroup.add(head);
+
+            // Olhos estilo Roblox
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
+            const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.06), eyeMat);
+            eyeL.position.set(-0.2, 3.02, 0.48);
+            const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.06), eyeMat);
+            eyeR.position.set(0.2, 3.02, 0.48);
+            head.add(eyeL, eyeR);
+
+            // Braços
+            const armGeo = new THREE.BoxGeometry(0.5, 1.25, 0.5);
+            const armMat = new THREE.MeshStandardMaterial({ color: skinColor });
+            const leftArm = new THREE.Mesh(armGeo, armMat);
+            leftArm.position.set(-0.92, 1.75, 0);
+            leftArm.castShadow = true;
+            charGroup.add(leftArm);
+
+            const rightArm = new THREE.Mesh(armGeo, armMat);
+            rightArm.position.set(0.92, 1.75, 0);
+            rightArm.castShadow = true;
+            charGroup.add(rightArm);
+
+            // Bastão de Defesa na mão direita
+            const bat = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.1, 0.14, 1.6, 8),
+                new THREE.MeshStandardMaterial({ color: 0xb45309 })
+            );
+            bat.position.set(0, -0.5, 0.45);
+            bat.rotation.x = Math.PI / 3;
+            rightArm.add(bat);
+
+            charGroup.userData = { leftLeg, rightLeg, leftArm, rightArm, head };
+            return charGroup;
+        }
+
+        function createBrainrotMesh(type) {
+            const g = new THREE.Group();
+            const matPrimary = new THREE.MeshStandardMaterial({ color: type.primary, roughness: 0.35, metalness: type.rarity === 'DEUS_ADM' ? 0.6 : 0.1 });
+            const matSecondary = new THREE.MeshStandardMaterial({ color: type.secondary, roughness: 0.4 });
+            const matEye = new THREE.MeshBasicMaterial({ color: 0x000000 });
+            const matWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+            if (type.style === 'toilet') {
+                // Skibidi Toilet
+                const base = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.5, 0.9, 12), matPrimary);
+                base.position.y = 0.45;
+                const tank = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 0.45), matPrimary);
+                tank.position.set(0, 1.1, -0.45);
+                const head = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.85, 0.75), new THREE.MeshStandardMaterial({ color: 0xfcd34d }));
+                head.position.set(0, 1.25, 0.1);
+                g.add(base, tank, head);
+            } else if (type.style === 'cat' || type.style === 'sigma') {
+                // Smurf Cat / Sigma Cat
+                const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.1, 0.85), matPrimary);
+                body.position.y = 0.65;
+                const head = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.95, 0.95), matPrimary);
+                head.position.y = 1.65;
+                const earL = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.45, 4), matPrimary);
+                earL.position.set(-0.35, 2.3, 0);
+                const earR = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.45, 4), matPrimary);
+                earR.position.set(0.35, 2.3, 0);
+                g.add(body, head, earL, earR);
+
+                if (type.style === 'cat') {
+                    // Chapéu cogumelo branco
+                    const hat = new THREE.Mesh(new THREE.SphereGeometry(0.75, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), matSecondary);
+                    hat.position.y = 2.05;
+                    g.add(hat);
+                } else {
+                    // Coroa dourada Sigma
+                    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.3, 6), matSecondary);
+                    crown.position.y = 2.25;
+                    g.add(crown);
+                }
+            } else if (type.style === 'tung' || type.style === 'tung_gold') {
+                // Tung Tung Tung Sahur (Cilindro de madeira com taco)
+                const log = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.1, 12), matPrimary);
+                log.position.y = 1.15;
+                const bat = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 1.5, 8), matSecondary);
+                bat.position.set(0.75, 1.2, 0.3);
+                bat.rotation.z = -0.4;
+                g.add(log, bat);
+            } else if (type.style === 'shark' || type.style === 'shark_cosmic') {
+                // Tralalero Tralala (Tubarão com tênis)
+                const body = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.95, 1.9), matPrimary);
+                body.position.y = 1.05;
+                const fin = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.75, 4), matPrimary);
+                fin.position.set(0, 1.75, -0.1);
+                // Tênis vermelhos/ciano estilizados
+                const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.35, 0.75), matSecondary);
+                shoeL.position.set(-0.35, 0.2, 0.2);
+                const shoeR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.35, 0.75), matSecondary);
+                shoeR.position.set(0.35, 0.2, 0.2);
+                g.add(body, fin, shoeL, shoeR);
+            } else if (type.style === 'croc') {
+                // Bombardiro Crocodilo
+                const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.85, 2.2), matPrimary);
+                body.position.y = 0.95;
+                const wing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.15, 0.7), matSecondary);
+                wing.position.y = 1.35;
+                g.add(body, wing);
+            } else {
+                // Capuccino / Supremo ADM
+                const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.55, 1.5, 12), matPrimary);
+                cup.position.y = 0.9;
+                const halo = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.1, 8, 20), matSecondary);
+                halo.rotation.x = Math.PI / 2;
+                halo.position.y = 2.1;
+                g.add(cup, halo);
+            }
+
+            // Olhos grandes engraçados em todos
+            const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.1), matWhite);
+            eyeL.position.set(-0.22, 1.55, 0.52);
+            const pupilL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.12), matEye);
+            pupilL.position.set(-0.22, 1.55, 0.54);
+
+            const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.1), matWhite);
+            eyeR.position.set(0.22, 1.55, 0.52);
+            const pupilR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.12), matEye);
+            pupilR.position.set(0.22, 1.55, 0.54);
+
+            g.add(eyeL, pupilL, eyeR, pupilR);
+
+            g.traverse(obj => {
+                if (obj.isMesh) {
+                    obj.castShadow = true;
+                    obj.receiveShadow = true;
+                }
+            });
+            return g;
+        }
+
+        // ==========================================
+        // 8. ENTIDADES: JOGADOR, BOTS, ESTEIRA E PARTÍCULAS
+        // ==========================================
+        const player = {
+            mesh: createRobloxCharacter(0x2563eb, 0x1e3a8a, 0xfde047),
+            pos: new THREE.Vector3(-24, 0, 22),
+            vel: new THREE.Vector3(),
+            yaw: Math.PI / 2,
+            onGround: true,
+            stunTimer: 0
+        };
+        player.mesh.position.copy(player.pos);
+        scene.add(player.mesh);
+
+        // Bots Rivais (3 Bots, um para cada base rival)
+        const bots = [];
+        bases.filter(b => !b.isPlayer).forEach((b, idx) => {
+            const botMesh = createRobloxCharacter(b.color, 0x1f2937, 0xfdba74);
+            const startPos = new THREE.Vector3(b.x, 0, b.z);
+            botMesh.position.copy(startPos);
+            scene.add(botMesh);
+
+            bots.push({
+                id: b.id,
+                name: b.name.split(' ')[2] || `Bot ${idx + 1}`,
+                base: b,
+                mesh: botMesh,
+                pos: startPos,
+                state: 'patrol', // 'patrol', 'chase_player', 'buy_conveyor', 'steal_player'
+                targetPos: startPos.clone(),
+                carrying: null,
+                stunTimer: 0,
+                aiTimer: Math.random() * 2
+            });
+        });
+
+        // Lista de Brainrots ativos (na esteira, nos pedestais ou carregados)
+        let activeBrainrots = [];
+        let brainrotIdCounter = 1;
+        const labelsContainer = document.getElementById('floating-labels');
+
+        function createBrainrotEntity(type, locationType, pos, ownerBase = null, slot = null) {
+            const mesh = createBrainrotMesh(type);
+            mesh.position.copy(pos);
+            scene.add(mesh);
+
+            // Criar etiqueta HTML flutuante
+            const rarityObj = RARITIES[type.rarity];
+            const el = document.createElement('div');
+            el.className = 'absolute -translate-x-1/2 -translate-y-full text-center transition-opacity duration-150';
+            el.innerHTML = `
+                <div class="px-2 py-0.5 rounded-lg bg-slate-950/85 border border-white/30 shadow-md whitespace-nowrap">
+                    <div class="text-[9px] font-black uppercase tracking-wider px-1.5 rounded ${rarityObj.badge} text-white inline-block">${rarityObj.label}</div>
+                    <div class="text-xs font-extrabold text-white leading-tight">${type.name}</div>
+                    <div class="text-[11px] font-black text-emerald-400 leading-tight">${locationType === 'conveyor' ? 'Custo: $' + formatNum(type.cost) : '+$' + formatNum(type.income) + '/s'}</div>
+                </div>
+            `;
+            labelsContainer.appendChild(el);
+
+            const entity = {
+                uid: brainrotIdCounter++,
+                type,
+                mesh,
+                labelEl: el,
+                locationType, // 'conveyor', 'pedestal', 'carried_player', 'carried_bot'
+                ownerBase,
+                slot
+            };
+
+            if (slot) {
+                slot.brainrot = entity;
+            }
+            activeBrainrots.push(entity);
+            return entity;
+        }
+
+        function removeBrainrotEntity(entity) {
+            if (!entity) return;
+            scene.remove(entity.mesh);
+            if (entity.labelEl && entity.labelEl.parentNode) {
+                entity.labelEl.parentNode.removeChild(entity.labelEl);
+            }
+            if (entity.slot && entity.slot.brainrot === entity) {
+                entity.slot.brainrot = null;
+            }
+            activeBrainrots = activeBrainrots.filter(b => b.uid !== entity.uid);
+        }
+
+        function updateBrainrotLabel(entity) {
+            const rarityObj = RARITIES[entity.type.rarity];
+            const subText = entity.locationType === 'conveyor'
+                ? `Comprar: $${formatNum(entity.type.cost)}`
+                : `Renda: +$${formatNum(entity.type.income)}/s`;
+            entity.labelEl.innerHTML = `
+                <div class="px-2 py-0.5 rounded-lg bg-slate-950/85 border border-white/30 shadow-md whitespace-nowrap">
+                    <div class="text-[9px] font-black uppercase tracking-wider px-1.5 rounded ${rarityObj.badge} text-white inline-block">${rarityObj.label}</div>
+                    <div class="text-xs font-extrabold text-white leading-tight">${entity.type.name}</div>
+                    <div class="text-[11px] font-black text-emerald-400 leading-tight">${subText}</div>
+                </div>
+            `;
+        }
+
+        // Spawn inicial de alguns Brainrots nos Bots para o jogador já poder roubar!
+        function seedInitialWorld() {
+            bases.filter(b => !b.isPlayer).forEach((b, idx) => {
+                const starterTypes = [BRAINROT_TYPES[0], BRAINROT_TYPES[1], BRAINROT_TYPES[2]];
+                const t = starterTypes[idx % starterTypes.length];
+                createBrainrotEntity(t, 'pedestal', b.slots[0].worldPos, b, b.slots[0]);
+            });
+            // Spawn inicial na esteira
+            for (let z = -25; z <= 25; z += 16) {
+                const t = pickRandomBrainrotType(false);
+                createBrainrotEntity(t, 'conveyor', new THREE.Vector3(0, 0.8, z));
+            }
+        }
+
+        function pickRandomBrainrotType(onlyHighTier = false) {
+            const pool = onlyHighTier
+                ? BRAINROT_TYPES.filter(t => t.rarity === 'LENDARIO' || t.rarity === 'MITICO')
+                : BRAINROT_TYPES.filter(t => t.weight > 0);
+            const totalWeight = pool.reduce((sum, item) => sum + (item.weight || 10), 0);
+            let r = Math.random() * totalWeight;
+            for (const item of pool) {
+                r -= (item.weight || 10);
+                if (r <= 0) return item;
+            }
+            return pool[0];
+        }
+
+        // Notas de dinheiro da Chuva de Dinheiro (Evento ADM)
+        let fallingCashList = [];
+        const cashGeo = new THREE.BoxGeometry(1.1, 0.08, 0.55);
+        const cashMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+
+        function spawnFallingCash() {
+            const mesh = new THREE.Mesh(cashGeo, cashMat);
+            mesh.position.set((Math.random() - 0.5) * 75, 28 + Math.random() * 10, (Math.random() - 0.5) * 75);
+            mesh.rotation.set(Math.random(), Math.random(), Math.random());
+            scene.add(mesh);
+            fallingCashList.push({ mesh, rotSpeed: (Math.random() - 0.5) * 4 });
+        }
+
+        // ==========================================
+        // 9. CONTROLES DE CÂMERA E ENTRADA
+        // ==========================================
+        const keys = {};
+        let camYaw = 0;
+        let camPitch = 0.42;
+        let camDistance = 16;
+        let isDraggingCamera = false;
+        let lastPointerX = 0;
+        let lastPointerY = 0;
+
+        window.addEventListener('keydown', e => {
+            keys[e.code] = true;
+            if (e.code === 'Space') {
+                e.preventDefault();
+                tryJump();
+            }
+            if (e.code === 'KeyE') {
+                executeNearestInteraction();
+            }
+            if (e.code === 'KeyF') {
+                performBonk();
+            }
+        });
+
+        window.addEventListener('keyup', e => {
+            keys[e.code] = false;
+        });
+
+        // Arrastar câmera com mouse ou toque no canvas
+        canvas.addEventListener('pointerdown', e => {
+            isDraggingCamera = true;
+            lastPointerX = e.clientX;
+            lastPointerY = e.clientY;
+        });
+
+        window.addEventListener('pointermove', e => {
+            if (!isDraggingCamera) return;
+            const dx = e.clientX - lastPointerX;
+            const dy = e.clientY - lastPointerY;
+            lastPointerX = e.clientX;
+            lastPointerY = e.clientY;
+            camYaw -= dx * 0.0065;
+            camPitch = Math.max(0.15, Math.min(1.15, camPitch + dy * 0.005));
+        });
+
+        window.addEventListener('pointerup', () => {
+            isDraggingCamera = false;
+        });
+
+        canvas.addEventListener('wheel', e => {
+            camDistance = Math.max(8, Math.min(30, camDistance + e.deltaY * 0.01));
+        }, { passive: true });
+
+        // Controles Touch Mobile
+        document.querySelectorAll('.touch-btn').forEach(btn => {
+            const code = btn.dataset.key;
+            btn.addEventListener('touchstart', e => { e.preventDefault(); keys[code] = true; });
+            btn.addEventListener('touchend', e => { e.preventDefault(); keys[code] = false; });
+        });
+        document.getElementById('btn-mobile-jump').addEventListener('click', tryJump);
+
+        function tryJump() {
+            if (player.onGround && player.stunTimer <= 0) {
+                player.vel.y = state.superJump ? 22 : 12.5;
+                player.onGround = false;
+                sfx.playJump();
+            }
+        }
+
+        // ==========================================
+        // 10. MECÂNICAS DE JOGO (COMPRAR, ROUBAR, BATER, TRANCAR)
+        // ==========================================
+        function formatNum(n) {
+            if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+            if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+            if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+            return Math.floor(n).toLocaleString('pt-BR');
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                info: 'bg-slate-900/95 border-blue-400 text-white',
+                success: 'bg-emerald-700/95 border-emerald-300 text-white',
+                warn: 'bg-amber-600/95 border-yellow-200 text-white',
+                danger: 'bg-rose-700/95 border-rose-300 text-white',
+                adm: 'bg-gradient-to-r from-purple-700 to-amber-600 border-yellow-300 text-white'
+            };
+            const toast = document.createElement('div');
+            toast.className = `toast-enter border-2 rounded-2xl px-3.5 py-2.5 shadow-xl text-xs sm:text-sm font-extrabold ${colors[type] || colors.info}`;
+            toast.textContent = msg;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(100%)';
+                toast.style.transition = 'all 0.25s ease';
+                setTimeout(() => toast.remove(), 260);
+            }, 3200);
+        }
+
+        function getFreeSlot(base) {
+            return base.slots.find(s => s.brainrot === null) || null;
+        }
+
+        function isInsideBase(pos, base) {
+            return pos.x >= base.bounds.minX && pos.x <= base.bounds.maxX &&
+                   pos.z >= base.bounds.minZ && pos.z <= base.bounds.maxZ;
+        }
+
+        // Verificar ação contextual próxima do jogador
+        function updateNearestInteraction() {
+            const promptEl = document.getElementById('interaction-prompt');
+            const textEl = document.getElementById('interaction-text');
+            state.nearestAction = null;
+
+            // 1. Se estiver carregando um Brainrot roubado e estiver na própria base -> Depositar!
+            if (state.carryingBrainrot) {
+                if (isInsideBase(player.pos, playerBase)) {
+                    state.nearestAction = { type: 'deposit' };
+                    textEl.textContent = `Depositar ${state.carryingBrainrot.type.name} na Base!`;
+                    promptEl.classList.remove('hidden');
+                    return;
+                } else {
+                    promptEl.classList.add('hidden');
+                    return;
+                }
+            }
+
+            // 2. Procurar Brainrot próximo (na esteira para comprar ou em base rival para roubar)
+            let bestDist = 4.6;
+            let bestEntity = null;
+
+            for (const b of activeBrainrots) {
+                if (b.locationType === 'conveyor') {
+                    const d = player.pos.distanceTo(b.mesh.position);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestEntity = b;
+                    }
+                } else if (b.locationType === 'pedestal' && b.ownerBase && !b.ownerBase.isPlayer) {
+                    const d = player.pos.distanceTo(b.mesh.position);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestEntity = b;
+                    }
+                }
+            }
+
+            if (bestEntity) {
+                if (bestEntity.locationType === 'conveyor') {
+                    state.nearestAction = { type: 'buy', entity: bestEntity };
+                    textEl.textContent = `Comprar ${bestEntity.type.name} ($${formatNum(bestEntity.type.cost)})`;
+                    promptEl.classList.remove('hidden');
+                } else {
+                    state.nearestAction = { type: 'steal', entity: bestEntity };
+                    textEl.textContent = `🥷 ROUBAR ${bestEntity.type.name}!`;
+                    promptEl.classList.remove('hidden');
+                }
+            } else {
+                promptEl.classList.add('hidden');
+            }
+        }
+
+        function executeNearestInteraction() {
+            if (!state.nearestAction) return;
+            const act = state.nearestAction;
+
+            if (act.type === 'buy') {
+                const b = act.entity;
+                const freeSlot = getFreeSlot(playerBase);
+                if (!freeSlot) {
+                    showToast('Sua base está cheia (6/6 pedestais)!', 'warn');
+                    return;
+                }
+                if (!state.infiniteMoney && state.money < b.type.cost) {
+                    showToast(`Dinheiro insuficiente! Precisa de $${formatNum(b.type.cost)}.`, 'danger');
+                    return;
+                }
+                if (!state.infiniteMoney) {
+                    state.money -= b.type.cost;
+                }
+                b.locationType = 'pedestal';
+                b.ownerBase = playerBase;
+                b.slot = freeSlot;
+                freeSlot.brainrot = b;
+                b.mesh.position.copy(freeSlot.worldPos);
+                updateBrainrotLabel(b);
+                sfx.playBuyOrSteal();
+                showToast(`Você comprou ${b.type.name}! (+$${formatNum(b.type.income)}/s)`, 'success');
+            }
+            else if (act.type === 'steal') {
+                const b = act.entity;
+                if (b.ownerBase.locked) {
+                    showToast('Esta base está trancada com Escudo Laser!', 'danger');
+                    return;
+                }
+                if (b.slot) b.slot.brainrot = null;
+                b.slot = null;
+                b.locationType = 'carried_player';
+                state.carryingBrainrot = b;
+                sfx.playAlarm();
+                showToast(`🚨 VOCÊ ROUBOU ${b.type.name}! Corra para a Base Azul!`, 'warn');
+            }
+            else if (act.type === 'deposit') {
+                const b = state.carryingBrainrot;
+                const freeSlot = getFreeSlot(playerBase);
+                if (!freeSlot) {
+                    showToast('Sua base está cheia! Não há pedestal livre.', 'danger');
+                    return;
+                }
+                b.locationType = 'pedestal';
+                b.ownerBase = playerBase;
+                b.slot = freeSlot;
+                freeSlot.brainrot = b;
+                b.mesh.position.copy(freeSlot.worldPos);
+                state.carryingBrainrot = null;
+                updateBrainrotLabel(b);
+                sfx.playBuyOrSteal();
+
+                // Bônus se Lua de Sangue estiver ativa
+                if (state.activeEvent && state.activeEvent.id === 'blood_moon') {
+                    const bonus = b.type.cost;
+                    state.money += bonus;
+                    showToast(`🌑 BÔNUS LUA DE SANGUE: +$${formatNum(bonus)} pelo roubo!`, 'adm');
+                } else {
+                    showToast(`✅ ${b.type.name} guardado na sua base!`, 'success');
+                }
+            }
+        }
+
+        document.getElementById('btn-interact').addEventListener('click', executeNearestInteraction);
+
+        // Bater com o bastão (empurrar / nocautear bots próximos)
+        function performBonk() {
+            if (state.bonkCooldown > 0) return;
+            state.bonkCooldown = 0.6;
+            sfx.playBonk();
+
+            // Animação rápida do braço
+            player.mesh.userData.rightArm.rotation.x = -1.6;
+            setTimeout(() => { player.mesh.userData.rightArm.rotation.x = 0; }, 200);
+
+            let hitSomeone = false;
+            bots.forEach(bot => {
+                if (bot.pos.distanceTo(player.pos) < 4.5) {
+                    bot.stunTimer = 4.0;
+                    hitSomeone = true;
+                    // Se o bot estava roubando um Brainrot do jogador, devolve!
+                    if (bot.carrying) {
+                        const stolen = bot.carrying;
+                        bot.carrying = null;
+                        const slot = getFreeSlot(playerBase);
+                        if (slot) {
+                            stolen.locationType = 'pedestal';
+                            stolen.ownerBase = playerBase;
+                            stolen.slot = slot;
+                            slot.brainrot = stolen;
+                            stolen.mesh.position.copy(slot.worldPos);
+                            updateBrainrotLabel(stolen);
+                        } else {
+                            removeBrainrotEntity(stolen);
+                        }
+                        showToast(`🏏 Você nocauteou ${bot.name} e recuperou seu Brainrot!`, 'success');
+                    }
+                }
+            });
+
+            if (hitSomeone) {
+                showToast('💥 BONK! Bot nocauteado por 4 segundos!', 'info');
+            }
+        }
+        document.getElementById('btn-bonk').addEventListener('click', performBonk);
+
+        // Trancar Base com Escudo Laser
+        document.getElementById('btn-lock-base').addEventListener('click', () => {
+            if (state.playerLockTimer > 0) {
+                showToast('Sua base já está trancada!', 'info');
+                return;
+            }
+            if (state.playerLockCooldown > 0) {
+                showToast(`Aguarde ${Math.ceil(state.playerLockCooldown)}s para trancar novamente.`, 'warn');
+                return;
+            }
+            state.playerLockTimer = 30;
+            state.playerLockCooldown = 45;
+            playerBase.locked = true;
+            playerBase.laserShield.visible = true;
+            sfx.playBuyOrSteal();
+            showToast('🔒 Base Azul trancada com Escudo Laser por 30s!', 'success');
+        });
+
+        // ==========================================
+        // 11. PAINEL ADM & EVENTOS ESPECIAIS
+        // ==========================================
+        const admPanel = document.getElementById('adm-panel');
+        document.getElementById('btn-toggle-adm').addEventListener('click', () => {
+            admPanel.classList.toggle('hidden');
+        });
+        document.getElementById('btn-close-adm').addEventListener('click', () => {
+            admPanel.classList.add('hidden');
+        });
+
+        // Troca de abas ADM
+        document.querySelectorAll('.adm-tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.adm-tab-btn').forEach(b => {
+                    b.className = 'adm-tab-btn bg-slate-800 text-slate-300 hover:bg-slate-700 font-bold py-2 px-2 rounded-xl text-xs sm:text-sm transition cursor-pointer';
+                });
+                btn.className = 'adm-tab-btn bg-amber-500 text-slate-950 font-black py-2 px-2 rounded-xl text-xs sm:text-sm transition cursor-pointer';
+
+                document.querySelectorAll('.adm-tab-content').forEach(c => c.classList.add('hidden'));
+                document.getElementById(btn.dataset.tab).classList.remove('hidden');
+            });
+        });
+
+        // Popular lista de spawn no Painel ADM
+        const spawnListContainer = document.getElementById('adm-brainrot-list');
+        BRAINROT_TYPES.forEach(type => {
+            const r = RARITIES[type.rarity];
+            const card = document.createElement('button');
+            card.className = 'roblox-btn bg-slate-800 hover:bg-slate-700 border-2 border-slate-600 p-2.5 rounded-xl flex items-center justify-between text-left cursor-pointer';
+            card.innerHTML = `
+                <div>
+                    <span class="text-[10px] font-black px-2 py-0.5 rounded ${r.badge} text-white uppercase">${r.label}</span>
+                    <div class="text-xs sm:text-sm font-extrabold text-white mt-0.5">${type.name}</div>
+                    <div class="text-[11px] text-emerald-400 font-bold">+$${formatNum(type.income)}/s</div>
+                </div>
+                <span class="bg-amber-500 text-slate-950 font-black px-2.5 py-1 rounded-lg text-xs">SPAWN</span>
+            `;
+            card.addEventListener('click', () => admSpawnBrainrot(type));
+            spawnListContainer.appendChild(card);
+        });
+
+        window.setSpawnDest = function(dest) {
+            state.spawnDest = dest;
+            document.getElementById('spawn-dest-conveyor').className = dest === 'conveyor'
+                ? 'bg-amber-500 text-slate-950 font-black px-3 py-1 rounded-lg text-xs cursor-pointer'
+                : 'bg-slate-700 text-white font-bold px-3 py-1 rounded-lg text-xs cursor-pointer';
+            document.getElementById('spawn-dest-base').className = dest === 'base'
+                ? 'bg-amber-500 text-slate-950 font-black px-3 py-1 rounded-lg text-xs cursor-pointer'
+                : 'bg-slate-700 text-white font-bold px-3 py-1 rounded-lg text-xs cursor-pointer';
+        };
+
+        window.admSpawnBrainrot = function(type) {
+            sfx.playBuyOrSteal();
+            if (state.spawnDest === 'base') {
+                const slot = getFreeSlot(playerBase);
+                if (!slot) {
+                    showToast('Sua base está cheia (6/6)! Spawnando na esteira...', 'warn');
+                    createBrainrotEntity(type, 'conveyor', new THREE.Vector3(0, 0.8, -32));
+                    return;
+                }
+                createBrainrotEntity(type, 'pedestal', slot.worldPos, playerBase, slot);
+                showToast(`👑 ADM Spawnou ${type.name} direto na sua base!`, 'adm');
+            } else {
+                createBrainrotEntity(type, 'conveyor', new THREE.Vector3(0, 0.8, -32));
+                showToast(`👑 ADM Spawnou ${type.name} na esteira!`, 'adm');
+            }
+        };
+
+        window.admAddMoney = function(amount) {
+            state.money += amount;
+            sfx.playCoin();
+            showToast(`👑 ADM: +$${formatNum(amount)} adicionados!`, 'adm');
+        };
+
+        window.admToggleInfiniteMoney = function() {
+            state.infiniteMoney = !state.infiniteMoney;
+            const btn = document.getElementById('btn-inf-money');
+            btn.textContent = `∞ Dinheiro Infinito: ${state.infiniteMoney ? 'ON' : 'OFF'}`;
+            btn.classList.toggle('bg-amber-500', state.infiniteMoney);
+            btn.classList.toggle('text-slate-950', state.infiniteMoney);
+            sfx.playCoin();
+        };
+
+        window.admTogglePower = function(power) {
+            if (power === 'speed') {
+                state.superSpeed = !state.superSpeed;
+                const btn = document.getElementById('btn-super-speed');
+                btn.innerHTML = `<span>⚡</span> Super Velocidade: ${state.superSpeed ? 'ON' : 'OFF'}`;
+                btn.classList.toggle('bg-cyan-600', state.superSpeed);
+            } else if (power === 'jump') {
+                state.superJump = !state.superJump;
+                const btn = document.getElementById('btn-super-jump');
+                btn.innerHTML = `<span>🦘</span> Super Pulo: ${state.superJump ? 'ON' : 'OFF'}`;
+                btn.classList.toggle('bg-indigo-600', state.superJump);
+            } else if (power === 'god') {
+                state.godMode = !state.godMode;
+                const btn = document.getElementById('btn-god-mode');
+                btn.innerHTML = `<span>🛡️</span> Modo Deus / Invisível: ${state.godMode ? 'ON' : 'OFF'}`;
+                btn.classList.toggle('bg-yellow-500', state.godMode);
+                btn.classList.toggle('text-slate-950', state.godMode);
+            }
+            sfx.playBuyOrSteal();
+        };
+
+        window.admSetMultiplier = function(mult) {
+            state.incomeMultiplier = mult;
+            document.querySelectorAll('.mult-btn').forEach(b => {
+                const isSelected = Number(b.dataset.mult) === mult;
+                b.className = isSelected
+                    ? 'mult-btn roblox-btn bg-amber-500 text-slate-950 border-2 border-white py-2 rounded-xl font-black text-sm cursor-pointer'
+                    : 'mult-btn roblox-btn bg-slate-800 border-2 border-slate-600 py-2 rounded-xl font-black text-sm cursor-pointer';
+            });
+            sfx.playCoin();
+            showToast(`👑 Multiplicador de Renda ajustado para ${mult}x!`, 'adm');
+        };
+
+        window.admResetCooldowns = function() {
+            state.playerLockCooldown = 0;
+            showToast('🔓 Tempo de recarga da tranca zerado!', 'adm');
+        };
+
+        window.admStunAllBots = function() {
+            bots.forEach(b => { b.stunTimer = 6.0; });
+            sfx.playBonk();
+            showToast('💥 Todos os bots foram nocauteados por 6s!', 'adm');
+        };
+
+        // Disparar Eventos Globais ADM
+        window.triggerAdminEvent = function(eventId) {
+            stopAdminEvent(true);
+            sfx.playAlarm();
+
+            const eventsMap = {
+                money_rain: { id: 'money_rain', name: '💸 CHUVA DE DINHEIRO (3x RENDA)', timer: 30, mult: 3, sky: 0x065f46 },
+                mythic_frenzy: { id: 'mythic_frenzy', name: '🔮 INVASÃO MÍTICA NA ESTEIRA', timer: 30, mult: 2, sky: 0x4c1d95 },
+                blood_moon: { id: 'blood_moon', name: '🌑 LUA DE SANGUE (2x ROUBO + BOTS CONGELADOS)', timer: 30, mult: 2, sky: 0x450a0a },
+                disco_party: { id: 'disco_party', name: '🪩 MEGA FESTA DISCO (5x RENDA)', timer: 30, mult: 5, sky: 0x1e1b4b }
+            };
+
+            const ev = eventsMap[eventId];
+            if (!ev) return;
+
+            state.activeEvent = { ...ev };
+            scene.background.setHex(ev.sky);
+            scene.fog.color.setHex(ev.sky);
+
+            if (eventId === 'disco_party') {
+                discoLights.forEach(l => { l.intensity = 2.5; });
+            }
+
+            document.getElementById('event-banner').classList.remove('hidden');
+            document.getElementById('event-title').textContent = ev.name;
+            showToast(`🌟 EVENTO ADM INICIADO: ${ev.name}!`, 'adm');
+            admPanel.classList.add('hidden');
+        };
+
+        window.stopAdminEvent = function(silent = false) {
+            state.activeEvent = null;
+            scene.background.copy(DEFAULT_SKY_COLOR);
+            scene.fog.color.copy(DEFAULT_SKY_COLOR);
+            discoLights.forEach(l => { l.intensity = 0; });
+            fallingCashList.forEach(c => scene.remove(c.mesh));
+            fallingCashList = [];
+            document.getElementById('event-banner').classList.add('hidden');
+            if (!silent) {
+                showToast('🛑 Evento ADM encerrado. Clima restaurado!', 'info');
+            }
+        };
+
+        // Botões Mute & Help
+        document.getElementById('btn-mute').addEventListener('click', e => {
+            sfx.muted = !sfx.muted;
+            e.target.textContent = sfx.muted ? '🔇' : '🔊';
+        });
+        document.getElementById('btn-help').addEventListener('click', () => {
+            document.getElementById('help-modal').classList.remove('hidden');
+        });
+        document.getElementById('btn-close-help').addEventListener('click', () => {
+            document.getElementById('help-modal').classList.add('hidden');
+        });
+        document.getElementById('btn-start-play').addEventListener('click', () => {
+            sfx.init();
+            document.getElementById('help-modal').classList.add('hidden');
+        });
+
+        // ==========================================
+        // 12. INTELIGÊNCIA ARTIFICIAL DOS BOTS RIVAIS
+        // ==========================================
+        function updateBots(dt) {
+            const isBloodMoon = state.activeEvent && state.activeEvent.id === 'blood_moon';
+
+            bots.forEach(bot => {
+                if (bot.stunTimer > 0) {
+                    bot.stunTimer -= dt;
+                    bot.mesh.rotation.z = Math.PI / 2; // Deitado nocauteado
+                    bot.mesh.position.y = 0.5;
+                    return;
+                } else {
+                    bot.mesh.rotation.z = 0;
+                    bot.mesh.position.y = 0;
+                }
+
+                // Lua de Sangue congela os bots!
+                if (isBloodMoon) return;
+
+                bot.aiTimer -= dt;
+                const botSpeed = bot.carrying ? 6.8 : 9.2;
+
+                // Se jogador invadiu a base deste bot, o bot persegue o jogador!
+                if (!state.godMode && isInsideBase(player.pos, bot.base) && !bot.carrying) {
+                    bot.state = 'chase_player';
+                    bot.targetPos.copy(player.pos);
+                } else if (bot.carrying) {
+                    // Levando Brainrot roubado de volta para a própria base
+                    bot.targetPos.set(bot.base.x, 0, bot.base.z);
+                    if (bot.pos.distanceTo(bot.targetPos) < 4.5) {
+                        const slot = getFreeSlot(bot.base);
+                        if (slot) {
+                            bot.carrying.locationType = 'pedestal';
+                            bot.carrying.ownerBase = bot.base;
+                            bot.carrying.slot = slot;
+                            slot.brainrot = bot.carrying;
+                            bot.carrying.mesh.position.copy(slot.worldPos);
+                            updateBrainrotLabel(bot.carrying);
+                            showToast(`⚠️ ${bot.name} guardou ${bot.carrying.type.name} na base dele!`, 'danger');
+                        } else {
+                            removeBrainrotEntity(bot.carrying);
+                        }
+                        bot.carrying = null;
+                        bot.state = 'patrol';
+                    }
+                } else if (bot.aiTimer <= 0) {
+                    bot.aiTimer = 2.5 + Math.random() * 2.5;
+                    const freeSlot = getFreeSlot(bot.base);
+
+                    // 35% de chance de tentar invadir a base do jogador se não estiver trancada
+                    if (!state.godMode && !playerBase.locked && freeSlot && Math.random() < 0.35 && playerBase.slots.some(s => s.brainrot !== null)) {
+                        const targetSlot = playerBase.slots.find(s => s.brainrot !== null);
+                        bot.state = 'steal_player';
+                        bot.targetPos.copy(targetSlot.worldPos);
+                    } else if (freeSlot && Math.random() < 0.5) {
+                        // Ir até a esteira comprar um Brainrot
+                        const convItem = activeBrainrots.find(b => b.locationType === 'conveyor' && Math.abs(b.mesh.position.z) < 25);
+                        if (convItem) {
+                            bot.state = 'buy_conveyor';
+                            bot.targetPos.set(convItem.mesh.position.x + (bot.base.x < 0 ? -3.5 : 3.5), 0, convItem.mesh.position.z);
+                            bot.targetBrainrot = convItem;
+                        }
+                    } else {
+                        // Patrulhar perto da própria base
+                        bot.state = 'patrol';
+                        bot.targetPos.set(
+                            bot.base.x + (Math.random() - 0.5) * 10,
+                            0,
+                            bot.base.z + (Math.random() - 0.5) * 10
+                        );
+                    }
+                }
+
+                // Mover bot em direção ao targetPos
+                const dir = new THREE.Vector3().subVectors(bot.targetPos, bot.pos);
+                dir.y = 0;
+                const dist = dir.length();
+
+                if (dist > 0.6) {
+                    dir.normalize();
+                    bot.pos.addScaledVector(dir, botSpeed * dt);
+                    bot.mesh.position.copy(bot.pos);
+                    bot.mesh.rotation.y = Math.atan2(dir.x, dir.z);
+
+                    // Animação de caminhada
+                    const swing = Math.sin(performance.now() * 0.012) * 0.6;
+                    bot.mesh.userData.leftLeg.rotation.x = swing;
+                    bot.mesh.userData.rightLeg.rotation.x = -swing;
+                } else {
+                    bot.mesh.userData.leftLeg.rotation.x = 0;
+                    bot.mesh.userData.rightLeg.rotation.x = 0;
+
+                    // Chegou ao destino da ação
+                    if (bot.state === 'buy_conveyor' && bot.targetBrainrot && bot.targetBrainrot.locationType === 'conveyor') {
+                        const slot = getFreeSlot(bot.base);
+                        if (slot) {
+                            const b = bot.targetBrainrot;
+                            b.locationType = 'pedestal';
+                            b.ownerBase = bot.base;
+                            b.slot = slot;
+                            slot.brainrot = b;
+                            b.mesh.position.copy(slot.worldPos);
+                            updateBrainrotLabel(b);
+                        }
+                        bot.targetBrainrot = null;
+                        bot.state = 'patrol';
+                    } else if (bot.state === 'steal_player' && !playerBase.locked) {
+                        const targetSlot = playerBase.slots.find(s => s.brainrot !== null);
+                        if (targetSlot && bot.pos.distanceTo(targetSlot.worldPos) < 3.5) {
+                            const stolen = targetSlot.brainrot;
+                            targetSlot.brainrot = null;
+                            stolen.slot = null;
+                            stolen.locationType = 'carried_bot';
+                            bot.carrying = stolen;
+                            sfx.playAlarm();
+                            showToast(`🚨 ALERTA! ${bot.name} ESTÁ ROUBANDO SEU ${stolen.type.name}!`, 'danger');
+                        }
+                    }
+                }
+
+                // Se bot estiver perseguindo jogador e encostar nele -> Derruba o jogador!
+                if (!state.godMode && bot.state === 'chase_player' && bot.pos.distanceTo(player.pos) < 2.2) {
+                    player.stunTimer = 2.0;
+                    sfx.playBonk();
+                    // Se jogador estava roubando algo da base deste bot, devolve para o pedestal!
+                    if (state.carryingBrainrot) {
+                        const dropped = state.carryingBrainrot;
+                        state.carryingBrainrot = null;
+                        const origSlot = getFreeSlot(bot.base);
+                        if (origSlot) {
+                            dropped.locationType = 'pedestal';
+                            dropped.ownerBase = bot.base;
+                            dropped.slot = origSlot;
+                            origSlot.brainrot = dropped;
+                            dropped.mesh.position.copy(origSlot.worldPos);
+                            updateBrainrotLabel(dropped);
+                        } else {
+                            removeBrainrotEntity(dropped);
+                        }
+                        showToast(`💥 ${bot.name} pegou você e recuperou o Brainrot!`, 'danger');
+                    }
+                    // Empurra jogador para fora da base
+                    player.pos.x = 0;
+                    bot.state = 'patrol';
+                }
+
+                // Atualizar posição do Brainrot carregado pelo bot
+                if (bot.carrying) {
+                    bot.carrying.mesh.position.set(bot.pos.x, 3.8, bot.pos.z);
+                }
+            });
+        }
+
+        // ==========================================
+        // 13. LOOP PRINCIPAL DE SIMULAÇÃO E RENDERIZAÇÃO
+        // ==========================================
+        seedInitialWorld();
+
+        let prevTime = performance.now();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min((now - prevTime) / 1000, 0.05);
+            prevTime = now;
+
+            // 1. Atualizar Timers (Tranca, Cooldowns, Eventos)
+            if (state.bonkCooldown > 0) state.bonkCooldown -= dt;
+
+            if (state.playerLockTimer > 0) {
+                state.playerLockTimer -= dt;
+                document.getElementById('lock-icon').textContent = '🔒';
+                document.getElementById('lock-title').textContent = 'Base Trancada';
+                document.getElementById('lock-sub').textContent = `${Math.ceil(state.playerLockTimer)}s restantes`;
+                if (state.playerLockTimer <= 0) {
+                    playerBase.locked = false;
+                    playerBase.laserShield.visible = false;
+                    showToast('🔓 O Escudo Laser da sua base desativou!', 'warn');
+                }
+            } else if (state.playerLockCooldown > 0) {
+                state.playerLockCooldown -= dt;
+                document.getElementById('lock-icon').textContent = '⏳';
+                document.getElementById('lock-title').textContent = 'Recarregando';
+                document.getElementById('lock-sub').textContent = `Aguarde ${Math.ceil(state.playerLockCooldown)}s`;
+            } else {
+                document.getElementById('lock-icon').textContent = '🔓';
+                document.getElementById('lock-title').textContent = 'Trancar Base';
+                document.getElementById('lock-sub').textContent = 'Grátis (30s)';
+            }
+
+            if (state.activeEvent) {
+                state.activeEvent.timer -= dt;
+                document.getElementById('event-timer').textContent = `Tempo: ${Math.max(0, Math.ceil(state.activeEvent.timer))}s`;
+
+                if (state.activeEvent.id === 'money_rain' && Math.random() < 0.35) {
+                    spawnFallingCash();
+                }
+                if (state.activeEvent.id === 'disco_party') {
+                    discoLights.forEach((l, idx) => {
+                        l.intensity = 2.0 + Math.sin(now * 0.015 + idx) * 1.5;
+                    });
+                }
+
+                if (state.activeEvent.timer <= 0) {
+                    stopAdminEvent();
+                }
+            }
+
+            // 2. Chuva de Dinheiro (Coleta de notas)
+            for (let i = fallingCashList.length - 1; i >= 0; i--) {
+                const c = fallingCashList[i];
+                c.mesh.position.y -= 9 * dt;
+                c.mesh.rotation.x += c.rotSpeed * dt;
+                c.mesh.rotation.y += c.rotSpeed * dt;
+
+                if (c.mesh.position.distanceTo(player.pos) < 3.0) {
+                    const reward = 150 * state.incomeMultiplier;
+                    state.money += reward;
+                    sfx.playCoin();
+                    scene.remove(c.mesh);
+                    fallingCashList.splice(i, 1);
+                    continue;
+                }
+                if (c.mesh.position.y < 0.2) {
+                    scene.remove(c.mesh);
+                    fallingCashList.splice(i, 1);
+                }
+            }
+
+            // 3. Movimento do Jogador
+            if (player.stunTimer > 0) {
+                player.stunTimer -= dt;
+                player.mesh.rotation.z = Math.PI / 2;
+            } else {
+                player.mesh.rotation.z = 0;
+
+                let moveForward = 0;
+                let moveRight = 0;
+                if (keys['KeyW'] || keys['ArrowUp']) moveForward += 1;
+                if (keys['KeyS'] || keys['ArrowDown']) moveForward -= 1;
+                if (keys['KeyD'] || keys['ArrowRight']) moveRight += 1;
+                if (keys['KeyA'] || keys['ArrowLeft']) moveRight -= 1;
+
+                const forwardVec = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+                const rightVec = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+
+                const moveDir = new THREE.Vector3()
+                    .addScaledVector(forwardVec, moveForward)
+                    .addScaledVector(rightVec, moveRight);
+
+                let baseSpeed = state.superSpeed ? 28 : 14.5;
+                if (state.carryingBrainrot) baseSpeed *= 0.72; // Mais lento carregando Brainrot roubado!
+
+                if (moveDir.lengthSq() > 0) {
+                    moveDir.normalize();
+                    player.pos.x += moveDir.x * baseSpeed * dt;
+                    player.pos.z += moveDir.z * baseSpeed * dt;
+
+                    const targetYaw = Math.atan2(moveDir.x, moveDir.z);
+                    player.mesh.rotation.y = targetYaw;
+
+                    const walkSwing = Math.sin(now * 0.015) * 0.75;
+                    player.mesh.userData.leftLeg.rotation.x = walkSwing;
+                    player.mesh.userData.rightLeg.rotation.x = -walkSwing;
+                    player.mesh.userData.leftArm.rotation.x = -walkSwing * 0.6;
+                } else {
+                    player.mesh.userData.leftLeg.rotation.x = 0;
+                    player.mesh.userData.rightLeg.rotation.x = 0;
+                    player.mesh.userData.leftArm.rotation.x = 0;
+                }
+            }
+
+            // Gravidade e Pulo
+            player.vel.y -= 32 * dt;
+            player.pos.y += player.vel.y * dt;
+            if (player.pos.y <= 0) {
+                player.pos.y = 0;
+                player.vel.y = 0;
+                player.onGround = true;
+            }
+
+            // Limites da arena e colisão com escudos trancados dos rivais
+            player.pos.x = Math.max(-48, Math.min(48, player.pos.x));
+            player.pos.z = Math.max(-48, Math.min(48, player.pos.z));
+
+            bases.filter(b => !b.isPlayer && b.locked).forEach(b => {
+                if (isInsideBase(player.pos, b)) {
+                    player.pos.x = 0;
+                }
+            });
+
+            player.mesh.position.copy(player.pos);
+
+            // Se estiver carregando um Brainrot roubado, posiciona acima da cabeça do jogador
+            if (state.carryingBrainrot) {
+                state.carryingBrainrot.mesh.position.set(player.pos.x, player.pos.y + 4.1, player.pos.z);
+                state.carryingBrainrot.mesh.rotation.y += 2 * dt;
+            }
+
+            // 4. Esteira Central & Spawn de Brainrots
+            const isMythicEvent = state.activeEvent && state.activeEvent.id === 'mythic_frenzy';
+            const beltSpeed = isMythicEvent ? 10.5 : 5.2;
+
+            beltStripes.forEach(s => {
+                s.position.z += beltSpeed * dt;
+                if (s.position.z > 36) s.position.z = -36;
+            });
+
+            const spawnInterval = isMythicEvent ? 1600 : 3200;
+            if (now - state.lastSpawnTick > spawnInterval) {
+                state.lastSpawnTick = now;
+                const conveyorCount = activeBrainrots.filter(b => b.locationType === 'conveyor').length;
+                if (conveyorCount < 10) {
+                    const newType = pickRandomBrainrotType(isMythicEvent);
+                    createBrainrotEntity(newType, 'conveyor', new THREE.Vector3(0, 0.8, -35));
+                }
+            }
+
+            // Mover e animar todos os Brainrots
+            const isDisco = state.activeEvent && state.activeEvent.id === 'disco_party';
+            for (let i = activeBrainrots.length - 1; i >= 0; i--) {
+                const b = activeBrainrots[i];
+                if (b.locationType === 'conveyor') {
+                    b.mesh.position.z += beltSpeed * dt;
+                    b.mesh.position.y = 0.8 + Math.abs(Math.sin(now * 0.008 + b.uid)) * 0.25;
+                    if (b.mesh.position.z > 36.5) {
+                        removeBrainrotEntity(b);
+                        continue;
+                    }
+                } else if (b.locationType === 'pedestal') {
+                    b.mesh.rotation.y += (isDisco ? 4.5 : 1.2) * dt;
+                    const bounce = isDisco ? Math.abs(Math.sin(now * 0.015 + b.uid)) * 0.75 : Math.sin(now * 0.004 + b.uid) * 0.12;
+                    b.mesh.position.y = 0.85 + bounce;
+                }
+            }
+
+            // 5. Atualizar Bots Rivais
+            updateBots(dt);
+
+            // 6. Gerar Renda Passiva a cada 1 segundo
+            const eventMult = state.activeEvent ? state.activeEvent.mult : 1;
+            const totalMult = state.incomeMultiplier * eventMult;
+
+            let baseIncomePerSec = 0;
+            playerBase.slots.forEach(s => {
+                if (s.brainrot) baseIncomePerSec += s.brainrot.type.income;
+            });
+            const finalIncomePerSec = baseIncomePerSec * totalMult;
+
+            if (now - state.lastIncomeTick >= 1000) {
+                state.lastIncomeTick = now;
+                if (finalIncomePerSec > 0) {
+                    state.money += finalIncomePerSec;
+                }
+            }
+
+            // 7. Atualizar HUD e Etiquetas Flutuantes 3D -> 2D
+            document.getElementById('hud-money').textContent = state.infiniteMoney ? '∞ INFINITO' : `$${formatNum(state.money)}`;
+            document.getElementById('hud-income').textContent = `$${formatNum(finalIncomePerSec)}/s`;
+
+            updateBuffBadges(totalMult);
+            updateNearestInteraction();
+
+            // 8. Posicionar Câmera Orbital em 3ª Pessoa
+            const camOffset = new THREE.Vector3(
+                Math.sin(camYaw) * Math.cos(camPitch) * camDistance,
+                Math.sin(camPitch) * camDistance + 2.2,
+                Math.cos(camYaw) * Math.cos(camPitch) * camDistance
+            );
+            camera.position.copy(player.pos).add(camOffset);
+            camera.lookAt(player.pos.x, player.pos.y + 2.2, player.pos.z);
+
+            // Projetar etiquetas 3D dos Brainrots para tela 2D
+            const tempV = new THREE.Vector3();
+            activeBrainrots.forEach(b => {
+                tempV.copy(b.mesh.position);
+                tempV.y += 2.65;
+                tempV.project(camera);
+
+                if (tempV.z > 1 || camera.position.distanceTo(b.mesh.position) > 48) {
+                    b.labelEl.style.opacity = '0';
+                } else {
+                    const x = (tempV.x * 0.5 + 0.5) * window.innerWidth;
+                    const y = (-tempV.y * 0.5 + 0.5) * window.innerHeight;
+                    b.labelEl.style.opacity = '1';
+                    b.labelEl.style.left = `${x}px`;
+                    b.labelEl.style.top = `${y}px`;
+                }
+            });
+
+            renderer.render(scene, camera);
+        }
+
+        function updateBuffBadges(totalMult) {
+            const container = document.getElementById('active-buffs');
+            let html = '';
+            if (totalMult > 1) html += `<span class="bg-amber-500 text-slate-950 font-black text-[11px] px-2.5 py-0.5 rounded-full shadow">🔥 ${totalMult}x RENDA</span>`;
+            if (state.superSpeed) html += `<span class="bg-cyan-500 text-slate-950 font-black text-[11px] px-2.5 py-0.5 rounded-full shadow">⚡ SUPER VELOCIDADE</span>`;
+            if (state.superJump) html += `<span class="bg-indigo-500 text-white font-black text-[11px] px-2.5 py-0.5 rounded-full shadow">🦘 SUPER PULO</span>`;
+            if (state.godMode) html += `<span class="bg-yellow-300 text-slate-950 font-black text-[11px] px-2.5 py-0.5 rounded-full shadow">🛡️ MODO DEUS</span>`;
+            if (state.carryingBrainrot) html += `<span class="bg-rose-600 text-white font-black text-[11px] px-2.5 py-0.5 rounded-full shadow animate-bounce">🥷 CARREGANDO: ${state.carryingBrainrot.type.name}</span>`;
+            container.innerHTML = html;
+        }
+
+        // Responsividade ao redimensionar tela
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Iniciar Loop
+        window.onload = function () {
+            animate(performance.now());
+            showToast('👋 Bem-vindo ao Roube um Brainrot 3D! Use o Painel ADM no topo!', 'info');
+        };
+    </script>
+</body>
+</html>
